@@ -24,13 +24,20 @@ $base = \Exetazo\Grapheus\Compat::moduleUrl();
     <title><?php echo xlt('Grapheus Assistant'); ?></title>
     <?php Header::setupHeader(['dompurify']); ?>
     <link rel="icon" type="image/png" sizes="32x32" href="<?php echo attr($base); ?>/assets/img/grapheus-icon-32.png">
-    <link rel="stylesheet" href="<?php echo attr($base); ?>/assets/grapheus.css?v=3">
+    <link rel="stylesheet" href="<?php echo attr($base); ?>/assets/grapheus.css?v=4">
 </head>
 <body class="body_top">
 <div id="grapheus" class="container py-3" data-api="<?php echo attr($base . '/api.php'); ?>" data-csrf="<?php echo attr(\Exetazo\Grapheus\Compat::csrfToken()); ?>">
     <div class="d-flex align-items-center mb-2">
         <img class="g-brand-icon mr-2" src="<?php echo attr($base); ?>/assets/img/grapheus-icon-32.png" srcset="<?php echo attr($base); ?>/assets/img/grapheus-icon-180.png 2x" width="22" height="22" alt=""><h4 class="mb-0 mr-2">Grapheus Assistant</h4><small class="text-muted"><?php echo xlt('by Exetazo'); ?></small>
-        <span class="ml-auto small text-muted" id="a-role"></span>
+        <div class="ml-auto g-menu">
+            <button type="button" class="btn btn-sm btn-link g-menu-btn" id="a-menu-btn" aria-haspopup="true" aria-expanded="false" title="<?php echo xla('More'); ?>">&#8943;</button>
+            <div class="g-menu-list d-none" id="a-menu" role="menu">
+                <button type="button" role="menuitem" class="g-menu-item d-none" id="a-menu-doc"><?php echo xlt('Add a document to this chart'); ?></button>
+                <a role="menuitem" class="g-menu-item d-none" id="a-menu-account" target="_blank" rel="noopener"><?php echo xlt('Your Grapheus account'); ?> &#8599;</a>
+                <div class="g-menu-note" id="a-role"></div>
+            </div>
+        </div>
     </div>
     <div id="g-msg" class="alert d-none" role="status"></div>
     <div id="a-connect" class="card mb-3 d-none"><div class="card-body">
@@ -38,21 +45,18 @@ $base = \Exetazo\Grapheus\Compat::moduleUrl();
         <button class="btn btn-primary d-none" id="a-connect-btn"><?php echo xlt('Connect the practice Grapheus account'); ?></button>
     </div></div>
     <div id="a-chat" class="d-none">
-        <p class="small text-muted mb-2"><?php echo xlt('Examples: "Set it up like a small family-practice telehealth clinic in Missouri" · "Show me how to print a superbill" · "Schedule Molly Smith with Dr. Bob tomorrow at 2:30"'); ?></p>
         <div id="a-thread" class="g-thread mb-2"></div>
-        <form id="a-form" class="d-flex">
+        <form id="a-form" class="d-flex align-items-stretch">
+            <button type="button" class="btn btn-light g-clip d-none mr-1" id="a-clip" title="<?php echo xla('Add a document to the chart that is open'); ?>" aria-label="<?php echo xla('Add a document to the chart that is open'); ?>">
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg>
+            </button>
+            <input type="file" id="a-file" class="d-none" accept=".pdf,.png,.jpg,.jpeg,.gif,.tif,.tiff,.webp,.heic,.txt,.rtf,.doc,.docx">
             <textarea id="a-input" class="form-control mr-2" rows="2" placeholder="<?php echo xla('What would you like?'); ?>"></textarea>
             <button class="btn btn-primary" id="a-send"><?php echo xlt('Send'); ?></button>
         </form>
         <p class="small text-muted mt-1"><?php echo xlt('Nothing changes until you approve it. Each request is billed to the practice\'s Grapheus account.'); ?></p>
     </div>
-    <div id="a-admin" class="d-none mt-4">
-        <h6><?php echo xlt('Changes made with Grapheus'); ?></h6>
-        <div class="table-responsive"><table class="table table-sm small" id="a-log"></table></div>
-        <label class="small"><input type="checkbox" id="a-admins-only"> <?php echo xlt('Only administrators may use the Assistant'); ?></label>
-        <button class="btn btn-sm btn-link" id="a-disconnect"><?php echo xlt('Disconnect the practice account'); ?></button>
-    </div>
 </div>
-<script src="<?php echo attr($base); ?>/assets/grapheus-assistant.js?v=2"></script>
+<script src="<?php echo attr($base); ?>/assets/grapheus-assistant.js?v=3"></script>
 </body>
 </html>

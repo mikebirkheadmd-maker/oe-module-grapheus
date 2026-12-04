@@ -1,30 +1,42 @@
-/* Grapheus Assistant: chat, approve, undo. */
+/* Grapheus Assistant: chat, approve, undo (right in the chat), and the paperclip that adds a document to the open chart. */
 (function () {
   'use strict';
   var root = document.getElementById('grapheus');
   var API = root.dataset.api, CSRF = root.dataset.csrf;
   var $ = function (id) { return document.getElementById(id); };
   var state = null, history = [];
-  var OPS = { set_global: 'Setting', upsert_facility: 'Facility', add_list_option: 'List', update_list_option: 'List', upsert_fee: 'Fee', upsert_appt_category: 'Visit type', set_form_enabled: 'Form', create_appointment: 'Appointment' };
+  var MAX_FILE = 15 * 1048576;
 
   function api(action, body) {
     var init = { method: body ? 'POST' : 'GET', credentials: 'same-origin', headers: { 'X-CSRF-Token': CSRF } };
-    if (body) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(body); }
+    if (body instanceof FormData) init.body = body;
+    else if (body) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(body); }
     return fetch(API + '?action=' + action, init).then(function (r) { return r.json().catch(function () { return { ok: false, error: 'Unexpected response (' + r.status + ')' }; }); })
       .catch(function () { return { ok: false, error: 'Could not reach OpenEMR.' }; });
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   /** Insert HTML built from escaped values, sanitized again by OpenEMR's DOMPurify. */
   function put(el, html) {
-    var table = el.tagName === 'TABLE';   // rows only parse inside a table
-    var frag = window.DOMPurify.sanitize(table ? '<table>' + html + '</table>' : html, { RETURN_DOM_FRAGMENT: true });
-    el.replaceChildren.apply(el, table ? Array.prototype.slice.call(frag.firstChild ? frag.firstChild.childNodes : []) : [frag]);
+    var frag = window.DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true });
+    el.replaceChildren(frag);
   }
   function msg(t, kind) { var m = $('g-msg'); if (!t) { m.className = 'alert d-none'; return; } m.className = 'alert alert-' + (kind || 'info'); m.textContent = t; }
   function bubble(html, who) { var d = document.createElement('div'); d.className = 'g-bubble ' + (who === 'me' ? 'g-me' : 'g-ai'); put(d, html); $('a-thread').appendChild(d); $('a-thread').scrollTop = 1e9; return d; }
 
   /** The model's light formatting (bold, bullets) as HTML, after escaping. */
   function md(t) { return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^\s*[-*] /gm, '• '); }
+
+  /** Open an OpenEMR page in an EMR tab (the tabbed main screen), or a browser tab if there is none. */
+  function openInEmr(url, title) {
+    try {
+      if (window.top && typeof window.top.navigateTab === 'function') {
+        if (typeof window.top.restoreSession === 'function') window.top.restoreSession();
+        window.top.navigateTab(url, 'grapheus-doc', function () { if (typeof window.top.activateTabByName === 'function') window.top.activateTabByName('grapheus-doc', true); }, title);
+        return;
+      }
+    } catch (e) { /* a different origin: fall through */ }
+    window.open(url, '_blank', 'noopener');
+  }
 
   function describe(c) {
     var a = c.args || {};
@@ -51,11 +63,22 @@
       $('a-chat').classList.toggle('d-none', !connected);
       $('a-connect-text').textContent = j.role === 'admin' ? 'Connect your practice’s Grapheus account. Assistant requests are billed to it.' : 'An administrator needs to connect the practice’s Grapheus account before the Assistant can be used.';
       $('a-connect-btn').classList.toggle('d-none', j.role !== 'admin');
-      $('a-admin').classList.toggle('d-none', j.role !== 'admin' || !connected);
-      if (j.role === 'admin') paintLog(j.log || []);
-      $('a-admins-only').checked = !!j.adminsOnly;
+      var docs = connected && !!j.documents;
+      $('a-clip').classList.toggle('d-none', !docs);
+      $('a-menu-doc').classList.toggle('d-none', !docs);
+      if (j.server) { $('a-menu-account').href = j.server + '/app'; $('a-menu-account').classList.remove('d-none'); }
     });
   }
+
+  // ---- the ⋯ menu
+  function menu(open) {
+    $('a-menu').classList.toggle('d-none', !open);
+    $('a-menu-btn').setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  $('a-menu-btn').onclick = function (e) { e.stopPropagation(); menu($('a-menu').classList.contains('d-none')); };
+  document.addEventListener('click', function (e) { if (!$('a-menu').contains(e.target)) menu(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') menu(false); });
+  $('a-menu-account').addEventListener('click', function () { menu(false); });
 
   $('a-connect-btn').onclick = function () {
     var w = window.open(state.server + '/app#connect-emr=' + encodeURIComponent(location.origin), 'grapheus-connect', 'width=520,height=680');
@@ -65,9 +88,50 @@
     if (!state || e.origin !== state.server || !e.data || e.data.type !== 'grapheus-connect') return;
     api('assistant-connect', { key: e.data.key }).then(function (j) { msg(j.ok ? 'Practice account connected.' : j.error, j.ok ? 'success' : 'danger'); load(); });
   });
-  $('a-disconnect').onclick = function () { if (confirm('Disconnect the practice Grapheus account?')) api('assistant-disconnect', {}).then(load); };
-  $('a-admins-only').onchange = function () { api('assistant-settings', { adminsOnly: $('a-admins-only').checked }); };
 
+  // ---- the paperclip: a file into the chart that is open in OpenEMR
+  function pickFile() { menu(false); $('a-file').value = ''; $('a-file').click(); }
+  $('a-clip').onclick = pickFile;
+  $('a-menu-doc').onclick = pickFile;
+  $('a-file').onchange = function () {
+    var file = this.files && this.files[0];
+    if (!file) return;
+    if (file.size > MAX_FILE) { bubble('<span class="text-danger">' + esc(file.name) + ' is over 15 MB. Grapheus can add files up to 15 MB.</span>', 'ai'); return; }
+    api('assistant-doc-target').then(function (t) {
+      if (!t.ok) { bubble('<span class="text-danger">' + esc(t.error) + '</span>', 'ai'); return; }
+      if (!t.patient) { bubble('Open the patient’s chart in OpenEMR first, then use the paperclip to add <b>' + esc(file.name) + '</b> to it.', 'ai'); return; }
+      confirmAttach(file, t);
+    });
+  };
+
+  function confirmAttach(file, t) {
+    var p = t.patient;
+    var card = bubble('Add <b>' + esc(file.name) + '</b> to the chart of <b>' + esc(p.name) + '</b>' + (p.dob ? ' (DOB ' + esc(p.dob) + ')' : '') + '?' +
+      '<div class="g-attach mt-2"><label class="small mb-1 d-block">Label <select class="form-control form-control-sm">' +
+      t.categories.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === t.category ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') +
+      '</select></label><button type="button" class="btn btn-sm btn-primary" data-go>Add to chart</button> <button type="button" class="btn btn-sm btn-link" data-no>Cancel</button></div>', 'ai');
+    card.classList.add('g-attach-card');
+    card.querySelector('[data-no]').onclick = function () { put(card, '<span class="text-muted">Not added.</span>'); };
+    card.querySelector('[data-go]').onclick = function () {
+      var go = this;
+      go.disabled = true;
+      go.textContent = 'Adding…';
+      var fd = new FormData();
+      fd.append('file', file);
+      fd.append('pid', String(p.pid));
+      fd.append('category', card.querySelector('select').value);
+      api('assistant-add-document', fd).then(function (r) {
+        if (!r.ok) { go.disabled = false; go.textContent = 'Add to chart'; bubble('<span class="text-danger">' + esc(r.error) + '</span>', 'ai'); return; }
+        put(card, '✓ Added <b>' + esc(r.name) + '</b> to ' + esc(p.name) + '’s chart under ' + esc(r.label) + '.' +
+          (r.read ? '<div class="mt-2"><button type="button" class="btn btn-sm btn-primary" data-read>Have Grapheus read it</button>' +
+            '<div class="g-why mt-1">A summary and the allergies, medications, problems, vitals and labs in it, for you to check and sign.</div></div>' : ''));
+        var read = card.querySelector('[data-read]');
+        if (read) read.onclick = function () { openInEmr(r.read, 'Grapheus document'); };
+      });
+    };
+  }
+
+  // ---- chat
   $('a-form').onsubmit = function (e) {
     e.preventDefault();
     var text = $('a-input').value.trim();
@@ -91,7 +155,7 @@
   function chargeText(j) {
     var n = Number(j.requestNumber) || 0, inc = Number(j.includedRequests) || 0, c = Number(j.chargeCents) || 0;
     if (!n || !inc) return 'This request: $' + (c / 100).toFixed(2);
-    if (n === 1) return 'Request 1 of ' + inc + ' this month. Starts this month\u2019s Assistant plan ($' + (c / 100).toFixed(2) + ').';
+    if (n === 1) return 'Request 1 of ' + inc + ' this month. Starts this month’s Assistant plan ($' + (c / 100).toFixed(2) + ').';
     if (n <= inc) return 'Request ' + n + ' of ' + inc + ' included this month.';
     return 'Request ' + n + ' this month (over ' + inc + '): $' + (c / 100).toFixed(2) + '.';
   }
@@ -107,7 +171,7 @@
         return '<div class="g-change' + (c.allowed ? '' : ' g-no') + '"><input type="checkbox" data-i="' + i + '"' + (c.allowed ? ' checked' : ' disabled') + '><div>' + describe(c) +
           '<div class="g-why">' + esc(c.why) + (c.allowed ? '' : ' — needs an administrator') + '</div><div class="g-pick" data-pick="' + i + '"></div></div></div>';
       }).join('');
-    }).join('') + '<button class="btn btn-sm btn-primary mt-2">Approve checked</button> <span class="small text-muted">You can undo afterwards.</span>');
+    }).join('') + '<button class="btn btn-sm btn-primary mt-2">Approve checked</button> <span class="small text-muted">You can undo each one afterwards.</span>');
     container.appendChild(box);
     // Appointments: find the patient here, in OpenEMR, and let the user choose.
     j.changes.forEach(function (c, i) {
@@ -139,22 +203,30 @@
       var btn = this;
       api('assistant-apply', { requestId: j.requestId, changes: picked }).then(function (r) {
         if (!r.ok) { btn.disabled = false; return msg(r.error, 'danger'); }
-        var lines = r.results.map(function (x) { return (x.ok ? '✓ ' + esc(x.result) : '✗ ' + esc(x.error)); });
-        bubble('<b>Done (' + r.applied + ' of ' + picked.length + ')</b>\n' + lines.join('\n'), 'ai');
+        done(r, picked.length);
         history.push({ role: 'assistant', content: 'Applied: ' + r.results.map(function (x) { return x.ok ? x.result : 'failed: ' + x.error; }).join('; ') });
-        load();
       });
     };
   }
 
-  function paintLog(rows) {
-    put($('a-log'), '<tr><th>When</th><th>Who</th><th>Change</th><th></th></tr>' + rows.map(function (r) {
-      var a = {}; try { a = JSON.parse(r.args) || {}; } catch (e) { /* ignore */ }
-      return '<tr><td>' + esc(r.at) + '</td><td>' + esc(r.username || '') + '</td><td>' + describe({ op: r.op, args: a }) + '</td><td>' +
-        (r.undone_at ? '<span class="text-muted">undone</span>' : '<button class="btn btn-sm btn-link p-0" data-undo="' + esc(r.id) + '">Undo</button>') + '</td></tr>';
-    }).join(''));
-    $('a-log').querySelectorAll('[data-undo]').forEach(function (b) {
-      b.onclick = function () { api('assistant-undo', { logId: Number(b.dataset.undo) }).then(function (r) { msg(r.ok ? 'Undone.' : r.error, r.ok ? 'success' : 'danger'); load(); }); };
+  /** What was done, each with its own Undo (no separate change log). */
+  function done(r, asked) {
+    var d = bubble('<b>Done (' + r.applied + ' of ' + asked + ')</b>' + r.results.map(function (x) {
+      return '<div>' + (x.ok ? '✓ ' + esc(x.result) + (x.log_id ? ' <button type="button" class="btn btn-sm btn-link p-0 ml-1 align-baseline" data-undo="' + esc(x.log_id) + '">Undo</button>' : '')
+        : '✗ ' + esc(x.error)) + '</div>';
+    }).join(''), 'ai');
+    d.querySelectorAll('[data-undo]').forEach(function (b) {
+      b.onclick = function () {
+        b.disabled = true;
+        api('assistant-undo', { logId: Number(b.dataset.undo) }).then(function (u) {
+          if (!u.ok) { b.disabled = false; return msg(u.error, 'danger'); }
+          var s = document.createElement('span');
+          s.className = 'text-muted small ml-1';
+          s.textContent = '(undone)';
+          b.replaceWith(s);
+          history.push({ role: 'assistant', content: 'Undid: ' + (s.parentNode ? s.parentNode.textContent.replace('(undone)', '').replace('✓', '').trim() : 'a change') });
+        });
+      };
     });
   }
 

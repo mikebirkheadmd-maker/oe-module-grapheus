@@ -35,10 +35,12 @@ The two editions share features; they differ only where OpenEMR's internals chan
   - Fee-sheet lines with **billed = 0**, justified by the diagnoses, plus a time statement for time-based billing
 
 **Main menu: "Grapheus" (everyone, by permission)**
-- *Set it up like…* (administrators): practice and facility, globals, lists, fee schedule, visit types and forms. Every change is proposed, approved, logged and can be undone.
+- *Set it up like…* (administrators): practice and facility, globals, lists, fee schedule, visit types and forms. Every change is proposed, approved, logged and has its own Undo in the chat.
 - *Show me how to…*: step-by-step OpenEMR directions.
 - *Schedule Molly with Dr Bob at 2:30*: the patient is found in OpenEMR's own records and confirmed before anything is booked.
-- Authority follows OpenEMR ACLs: administrators can do everything; clinicians and schedulers can do daily tasks and how-to; everyone else gets how-to. An option limits the Assistant to administrators.
+- Authority follows OpenEMR ACLs: administrators can do everything; clinicians and schedulers can do daily tasks and how-to; everyone else gets how-to.
+- *Paperclip*: add a PDF, picture, Word or text file (15 MB at most) to the chart that is open in OpenEMR, under the label you pick (needs OpenEMR's Documents permission). Where the EMR has its own Grapheus Documents reader, Grapheus offers to read it.
+- The ⋯ menu links to your Grapheus account on scribe.exetazohealth.com, where accounts are managed.
 - Security settings, passwords and integrations are always blocked.
 
 ## Install
@@ -83,6 +85,19 @@ Grapheus runs on AWS, with AI drafting on Amazon Bedrock under an AWS Business A
 
 ## License
 GPL-3.0-or-later (see LICENSE), the same license as OpenEMR. The Grapheus service the module connects to is a separate, paid product of Exetazo Health.
+
+## Assistant window tidied (2.0.8 / 1.0.8)
+
+No examples, change log or "administrators only" option on the Assistant page any more, and no
+"Disconnect" there: accounts are managed on scribe.exetazohealth.com, linked from the ⋯ menu.
+Each approved change has its own Undo in the chat. New paperclip next to Send adds a document
+to the chart that is open.
+
+## Considerations stay unchecked (2.0.7 / 1.0.7)
+
+A diagnosis the draft lists only as something to consider is labelled "consider — not
+confirmed" and starts unchecked in the problem list, so it reaches the chart only if the
+clinician checks it. Confirmed diagnoses start checked as before.
 
 ## For you to consider, lab orders and quality measures (2.0.6 / 1.0.6)
 

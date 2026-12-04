@@ -6,8 +6,8 @@
  * the server.
  *
  *   Scribe (clinicians):  state, connect, disconnect, start, segment, alive, finish, visits, status, redo, clear, apply
- *   Assistant (by role):  assistant-state, assistant-connect, assistant-disconnect, assistant-settings,
- *                         assistant-chat, assistant-find-patient, assistant-apply, assistant-undo
+ *   Assistant (by role):  assistant-state, assistant-connect, assistant-chat, assistant-find-patient,
+ *                         assistant-apply, assistant-undo, assistant-doc-target, assistant-add-document
  *
  * @package   Grapheus
  * @copyright Copyright (c) 2026 Exetazo Health
@@ -23,6 +23,7 @@ use Exetazo\Grapheus\Applier;
 use Exetazo\Grapheus\Assistant;
 use Exetazo\Grapheus\Client;
 use Exetazo\Grapheus\Compat;
+use Exetazo\Grapheus\Documents;
 use Exetazo\Grapheus\Http;
 use Exetazo\Grapheus\Orders;
 use Exetazo\Grapheus\Quality;
@@ -30,6 +31,7 @@ use Exetazo\Grapheus\Store;
 use Exetazo\Grapheus\Val;
 use OpenEMR\Common\Acl\AclMain;
 use OpenEMR\Core\ModulesClassLoader;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 (new ModulesClassLoader(Compat::fileroot()))->registerNamespaceIfNotExists('Exetazo\\Grapheus\\', dirname(__DIR__) . '/src');
 
@@ -39,11 +41,7 @@ if (!Compat::csrfValid(Val::str($request->headers->get('X-CSRF-Token')))) {
 }
 $action = Val::str($request->query->get('action'));
 $role = Assistant::role();
-if (str_starts_with($action, 'assistant')) {
-    if ($role === 'none') {
-        Http::json(403, ['ok' => false, 'error' => 'The practice has limited the Grapheus Assistant to administrators.']);
-    }
-} elseif (!AclMain::aclCheckCore('encounters', 'notes', '', 'write') && !AclMain::aclCheckCore('encounters', 'notes_a', '', 'write')) {
+if (!str_starts_with($action, 'assistant') && !AclMain::aclCheckCore('encounters', 'notes', '', 'write') && !AclMain::aclCheckCore('encounters', 'notes_a', '', 'write')) {
     Http::json(403, ['ok' => false, 'error' => 'You do not have permission to write encounter notes.']);
 }
 
@@ -132,6 +130,8 @@ switch ($action) {
             'label' => $patientName($pid),
             'mode' => Val::str($body['mode'] ?? '') === 'telehealth' ? 'telehealth' : 'in_person',
             'patientType' => Val::str($body['patientType'] ?? '') === 'new' ? 'new' : 'established',
+            // Where Grapheus is open. Who the person is comes from their own Grapheus account.
+            'meta' => ['app' => 'emr'],
         ], null, 20);
         $visitId = Val::str($r['body']['id'] ?? '');
         if (($r['body']['ok'] ?? false) === true && $visitId !== '') {
@@ -333,23 +333,13 @@ switch ($action) {
     case 'assistant-state':
         $practice = Store::practiceKey();
         Http::json(200, ['ok' => true, 'role' => $role, 'practiceConnected' => $practice !== null, 'practiceEmail' => $practice['email'] ?? '',
-            'server' => Store::server(), 'adminsOnly' => Assistant::adminsOnly(), 'log' => $role === 'admin' ? Assistant::recent(30) : []]);
+            'server' => Store::server(), 'documents' => Documents::allowed()]);
 
     case 'assistant-connect':
         $adminOnly();
         $key = Val::str($body['key'] ?? '');
         $email = $acceptKey($key);
         Store::savePracticeKey($key, $email);
-        Http::json(200, ['ok' => true]);
-
-    case 'assistant-disconnect':
-        $adminOnly();
-        Store::forgetPractice();
-        Http::json(200, ['ok' => true]);
-
-    case 'assistant-settings':
-        $adminOnly();
-        Assistant::setAdminsOnly(Val::bool($body['adminsOnly'] ?? false));
         Http::json(200, ['ok' => true]);
 
     case 'assistant-chat':
@@ -395,6 +385,27 @@ switch ($action) {
 
     case 'assistant-undo':
         Http::json(200, Assistant::undo(Val::int($body['logId'] ?? 0), $role));
+
+    // The paperclip: a file into the chart that is open in OpenEMR right now (never another one).
+    case 'assistant-doc-target':
+        if (!Documents::allowed()) {
+            Http::json(403, ['ok' => false, 'error' => 'Your OpenEMR role cannot add documents to a chart.']);
+        }
+        $cats = Documents::categories();
+        Http::json(200, ['ok' => true, 'patient' => Documents::patient($pid), 'categories' => $cats, 'category' => Documents::defaultCategory($cats)]);
+
+    case 'assistant-add-document':
+        if (!Documents::allowed()) {
+            Http::json(403, ['ok' => false, 'error' => 'Your OpenEMR role cannot add documents to a chart.']);
+        }
+        if ($pid <= 0 || Val::int($request->request->get('pid')) !== $pid) {
+            Http::json(409, ['ok' => false, 'error' => 'A different chart is open in OpenEMR now. Check which patient is open, then attach the file again.']);
+        }
+        $file = $request->files->get('file');
+        if (!$file instanceof UploadedFile || !$file->isValid()) {
+            Http::json(400, ['ok' => false, 'error' => 'The file did not arrive. Try again, or try a smaller file (15 MB at most).']);
+        }
+        Http::json(200, Documents::add($pid, $userId, Val::int($request->request->get('category')), $file->getPathname(), $file->getClientOriginalName(), (int) $file->getSize()));
 
     default:
         Http::json(404, ['ok' => false, 'error' => 'Unknown action.']);

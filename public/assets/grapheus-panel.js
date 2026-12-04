@@ -166,7 +166,10 @@
     var tx = v.transcript || '';
     $('g-tx-card').classList.toggle('d-none', !String(tx).trim());
     $('g-tx').textContent = tx;
-    var dx = (r.diagnoses || []).map(function (d) { return '- ' + d.description + (d.icd10 ? ' (' + d.icd10 + ')' : ''); }).join('\n');
+    var dx = (r.diagnoses || []).map(function (d) {
+      var consider = d.standing === 'consider' || /^consider\b/i.test(String(d.description || ''));
+      return '- ' + d.description + (d.icd10 ? ' (' + d.icd10 + ')' : '') + (consider ? ' (consider — not confirmed)' : '');
+    }).join('\n');
     $('g-a').value = (f.assessment || '') + (dx ? '\n\nDiagnoses:\n' + dx : '');
     $('g-p').value = (f.plan || '') + (none(f.patient_instructions) ? '' : '\n\nPatient instructions: ' + f.patient_instructions);
 
@@ -183,8 +186,11 @@
     $('g-t-prep').oninput = recalc; $('g-t-doc').oninput = recalc; recalc();
 
     put($('g-problems'), (r.diagnoses || []).map(function (d, i) {
-      return '<div class="g-row"><input type="checkbox" data-pr="' + i + '"' + (d.icd10 ? ' checked' : '') + '><div>' + esc(d.description) + ' <b>' + esc(d.icd10 || '') + '</b>' +
-        (d.icd10_suggested ? ' <span class="g-flag">code looked up — check</span>' : (!d.certain ? ' <span class="g-flag">check</span>' : '')) + '</div></div>';
+      var consider = d.standing === 'consider' || /^consider\b/i.test(String(d.description || ''));
+      var flag = consider ? ' <span class="g-flag">consider — not confirmed</span>'
+        : (d.icd10_suggested ? ' <span class="g-flag">code looked up — check</span>' : (!d.certain ? ' <span class="g-flag">check</span>' : ''));
+      return '<div class="g-row"><input type="checkbox" data-pr="' + i + '"' + (!consider && d.icd10 ? ' checked' : '') + '><div>' + esc(d.description) + ' <b>' + esc(d.icd10 || '') + '</b>' +
+        flag + '</div></div>';
     }).join('') || '<p class="small text-muted mb-0">None.</p>');
     put($('g-allergies'), (r.allergies || []).map(function (a, i) {
       return '<div class="g-row"><input type="checkbox" data-al="' + i + '" checked><div>' + esc(a.substance) + (a.reaction ? ' — ' + esc(a.reaction) : '') + (a.severity ? ' (' + esc(a.severity) + ')' : '') + (!a.certain ? ' <span class="g-flag">check</span>' : '') + '</div></div>';

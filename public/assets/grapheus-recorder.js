@@ -59,10 +59,34 @@
     R.rotate = setTimeout(function () { if (R && R.cur === rec && rec.state !== 'inactive') { rec.stop(); segment(); } }, SEG_MS);
   }
 
+  // Not connected yet: connect right here (one Grapheus sign-in per person), then start recording.
+  // Opened from a one-click "Start Grapheus" button on the open note, so the first use needs no trip to the tab.
+  var server = '';
+  function offerConnect() {
+    say('');
+    var b = document.createElement('button'); b.textContent = 'Connect Grapheus and start'; b.className = 'g-stop';
+    $('msg').appendChild(b);
+    api('state', {}).then(function (s) { server = (s && s.server) || ''; });
+    b.onclick = function () {
+      if (!server) return say('Grapheus could not be reached. Try again in a moment.');
+      var w = window.open(server + '/app#connect-emr=' + encodeURIComponent(location.origin), 'grapheus-connect', 'width=520,height=680');
+      if (!w) say('Allow pop-ups for OpenEMR, then press Connect again.');
+    };
+  }
+  window.addEventListener('message', function (e) {
+    if (!server || e.origin !== server) return;
+    var d = e.data || {};
+    if (d.type !== 'grapheus-connect' || !d.key) return;
+    api('connect', { key: d.key, email: d.email || '' }).then(function (j) {
+      if (!j.ok) return say(j.error || 'Could not connect.');
+      say('Grapheus connected.'); $('state').textContent = 'Starting…'; start();
+    });
+  });
+
   function start() {
     navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (stream) {
       return api('start', { mode: root.dataset.mode, patientType: root.dataset.ptype, prepMin: Number(root.dataset.prep) || 0 }).then(function (j) {
-        if (!j.ok) { stream.getTracks().forEach(function (t) { t.stop(); }); $('state').textContent = 'Not started'; return say(j.error || 'Could not start.'); }
+        if (!j.ok) { stream.getTracks().forEach(function (t) { t.stop(); }); $('state').textContent = 'Not started'; if (j.code === 'connect') return offerConnect(); return say(j.error || 'Could not start.'); }
         var ctx = new (window.AudioContext || window.webkitAudioContext)();
         var an = ctx.createAnalyser(); an.fftSize = 1024; ctx.createMediaStreamSource(stream).connect(an);
         R = { id: j.id, stream: stream, ctx: ctx, an: an, buf: new Float32Array(1024), seq: 0, uploads: Promise.resolve(), failures: 0, waiting: [], startedAt: Date.now(), pausedMs: 0, pausedAt: 0, silent: 0, lastTick: Date.now(), aliveAt: 0 };

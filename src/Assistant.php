@@ -10,7 +10,7 @@
  *   clinician  (encounters/notes write) daily tasks + how-to
  *   scheduler  (patients/appt write)    daily tasks + how-to
  *   viewer                              how-to only
- * The owner can limit the Assistant to administrators (setting "assistant_admins_only").
+ * Everyone signed in to OpenEMR may use it; what it may change follows the role above.
  *
  * @package   Grapheus
  * @copyright Copyright (c) 2026 Exetazo Health
@@ -41,9 +41,6 @@ final class Assistant
         if (AclMain::aclCheckCore('admin', 'super')) {
             return 'admin';
         }
-        if (self::adminsOnly()) {
-            return 'none';
-        }
         if (AclMain::aclCheckCore('encounters', 'notes', '', 'write') || AclMain::aclCheckCore('encounters', 'notes_a', '', 'write')) {
             return 'clinician';
         }
@@ -51,16 +48,6 @@ final class Assistant
             return 'scheduler';
         }
         return 'viewer';
-    }
-
-    public static function adminsOnly(): bool
-    {
-        return Store::setting('assistant_admins_only') === '1';
-    }
-
-    public static function setAdminsOnly(bool $on): void
-    {
-        Store::setSetting('assistant_admins_only', $on ? '1' : '0');
     }
 
     public static function allowed(string $op, string $role): bool
@@ -494,13 +481,5 @@ final class Assistant
         }
         Db::exec("UPDATE grapheus_setup_log SET undone_at = NOW() WHERE id = ?", [$logId]);
         return ['ok' => true];
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    public static function recent(int $limit = 50): array
-    {
-        return Db::all("SELECT l.id, l.at, l.op, l.args, l.undone_at, u.username FROM grapheus_setup_log l LEFT JOIN users u ON u.id = l.user_id ORDER BY l.id DESC LIMIT " . max(1, min(200, $limit)));
     }
 }
