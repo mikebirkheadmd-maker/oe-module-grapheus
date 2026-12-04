@@ -88,6 +88,71 @@
   font-size: 12px;
 }
 
+#grapheus .g-menu {
+  position: relative;
+}
+
+#grapheus .g-menu-btn {
+  font-size: 20px;
+  line-height: 1;
+  padding: 0 6px;
+  color: #475569;
+  text-decoration: none;
+}
+
+#grapheus .g-menu-list {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 10;
+  min-width: 230px;
+  padding: 4px 0;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(2 44 68 / 18%);
+}
+
+#grapheus .g-menu-item {
+  display: block;
+  width: 100%;
+  padding: 7px 14px;
+  border: 0;
+  background: none;
+  color: #022c44;
+  font-size: 14px;
+  text-align: left;
+  text-decoration: none;
+}
+
+#grapheus .g-menu-item:hover,
+#grapheus .g-menu-item:focus {
+  background: #f1f5f9;
+}
+
+#grapheus .g-menu-note {
+  padding: 6px 14px 4px;
+  border-top: 1px solid #e2e8f0;
+  margin-top: 4px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+#grapheus .g-clip {
+  display: flex;
+  align-items: center;
+  padding: 0 9px;
+  color: #475569;
+}
+
+#grapheus .g-clip.d-none {
+  display: none;
+}
+
+#grapheus .g-attach select {
+  max-width: 100%;
+}
+
 body.g-rec {
   margin: 0;
   font: 15px/1.4 -apple-system, 'Segoe UI', Roboto, sans-serif;
