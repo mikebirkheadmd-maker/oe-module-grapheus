@@ -6,6 +6,7 @@
  * the server.
  *
  *   Scribe (clinicians):  state, connect, disconnect, start, segment, alive, finish, visits, status, redo, clear, apply
+ *   Pre-visit brief:      brief, brief-prefs, brief-teach
  *   Assistant (by role):  assistant-state, assistant-connect, assistant-chat, assistant-find-patient,
  *                         assistant-apply, assistant-undo, assistant-doc-target, assistant-add-document
  *
@@ -21,6 +22,7 @@ require_once dirname(__DIR__) . '/src/Compat.php';
 
 use Exetazo\Grapheus\Applier;
 use Exetazo\Grapheus\Assistant;
+use Exetazo\Grapheus\Chart;
 use Exetazo\Grapheus\Client;
 use Exetazo\Grapheus\Compat;
 use Exetazo\Grapheus\Documents;
@@ -132,12 +134,41 @@ switch ($action) {
             'patientType' => Val::str($body['patientType'] ?? '') === 'new' ? 'new' : 'established',
             // Where Grapheus is open. Who the person is comes from their own Grapheus account.
             'meta' => ['app' => 'emr'],
+            // The same id the pre-visit brief is saved under: the note uses this chart's brief by itself.
+            'patientId' => Chart::patientKey($pid),
         ], null, 20);
         $visitId = Val::str($r['body']['id'] ?? '');
         if (($r['body']['ok'] ?? false) === true && $visitId !== '') {
             Store::link($visitId, $pid, $encounter, $userId);
         }
         Http::relay($r);
+
+    // Pre-visit brief from the open chart: problems, medications, allergies and the recent notes are
+    // read here, plus the questions typed for this patient. Saved under the chart's id, so the
+    // recording of this patient's visit uses it without anyone matching them.
+    case 'brief':
+        if ($pid <= 0) {
+            Http::json(400, ['ok' => false, 'error' => 'Open the patient first.']);
+        }
+        if (Val::int($body['pid'] ?? 0) > 0 && Val::int($body['pid'] ?? 0) !== $pid) {
+            Http::json(409, ['ok' => false, 'error' => 'Another chart is open now. Reload this page.']);
+        }
+        Http::relay($needClient()->call('POST', '/api/brief', Chart::briefBody($pid) + [
+            'label' => $patientName($pid),
+            'patientId' => Chart::patientKey($pid),
+            'questions' => array_slice(Val::strings($body['questions'] ?? []), 0, 10),
+            'extra' => Val::str($body['extra'] ?? '', 4000),
+            'viewer' => ['name' => $userName],
+            'extensionVersion' => 'openemr-module',
+        ], null, 180));
+
+    case 'brief-prefs':
+        Http::relay($request->getMethod() === 'POST'
+            ? $needClient()->call('POST', '/api/brief/prefs', ['layout' => Val::str($body['layout'] ?? '', 2000), 'lessons' => Val::maps($body['lessons'] ?? [])], null, 20)
+            : $needClient()->call('GET', '/api/brief/prefs', null, null, 20));
+
+    case 'brief-teach':
+        Http::relay($needClient()->call('POST', '/api/brief/teach', ['text' => Val::str($body['text'] ?? '', 400)], null, 20));
 
     case 'segment':
         $visit = Val::str($request->query->get('visit'));
