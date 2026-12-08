@@ -86,6 +86,15 @@ Grapheus runs on AWS, with AI drafting on Amazon Bedrock under an AWS Business A
 ## License
 GPL-3.0-or-later (see LICENSE), the same license as OpenEMR. The Grapheus service the module connects to is a separate, paid product of Exetazo Health.
 
+## Pre-visit brief from the chart (2.0.9)
+
+New `brief` action: reads the open chart (problem list, medications, allergies, the most recent
+visit notes) and asks Grapheus for a pre-visit brief, with up to 10 questions typed for this
+patient. `brief-prefs` and `brief-teach` show and change what the person taught their own
+brief (kept on their Grapheus account, nobody else's). A recording started from this chart is
+sent with the same patient id, so the note uses this patient's brief by itself. The recorder
+also reports "finished" to the page it floats in, not only to a window that opened it.
+
 ## Assistant window tidied (2.0.8 / 1.0.8)
 
 No examples, change log or "administrators only" option on the Assistant page any more, and no

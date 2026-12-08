@@ -184,7 +184,7 @@
           : j.offline ? 'No connection while finishing. What was uploaded is safe: Grapheus finishes the draft by itself in about 20 minutes. Look in the Grapheus tab then.'
           : j.empty ? 'Nothing was recorded' + (R.failures ? ': the recording could not be uploaded (' + R.failures + ' part(s)). Check the connection and record again.' : '. Check the microphone and record again.')
           : (j.error || 'Could not finish.'));
-        try { if (window.opener) window.opener.postMessage({ type: 'grapheus-finished', visit: written || j.offline ? R.id : null }, location.origin); } catch (e) { /* opener gone */ }
+        try { var to = window.opener || (window.parent !== window ? window.parent : null); if (to) to.postMessage({ type: 'grapheus-finished', visit: written || j.offline ? R.id : null }, location.origin); } catch (e) { /* opener gone */ }   // a window of its own, or floating in the EMR
       });
     };
     if (R.cur && R.cur.state !== 'inactive') { R.cur.addEventListener('stop', function () { setTimeout(done, 50); }, { once: true }); R.cur.stop(); } else done();
