@@ -26,6 +26,8 @@ $query = \Exetazo\Grapheus\Compat::request()->query;
 $mode = \Exetazo\Grapheus\Val::str($query->get('mode')) === 'telehealth' ? 'telehealth' : 'in_person';
 $ptype = \Exetazo\Grapheus\Val::str($query->get('ptype')) === 'new' ? 'new' : 'established';
 $prep = max(0, min(240, \Exetazo\Grapheus\Val::int($query->get('prep'))));
+// held=1: open the visit paused (waiting for the patient); nothing is recorded until Resume
+$held = \Exetazo\Grapheus\Val::str($query->get('held')) === '1' ? '1' : '0';
 $sessPid = \Exetazo\Grapheus\Val::int(\Exetazo\Grapheus\Compat::get('pid', 0));
 $patient = $sessPid > 0 ? \Exetazo\Grapheus\Val::map(getPatientData($sessPid, 'fname, lname')) : [];
 ?>
@@ -39,7 +41,7 @@ $patient = $sessPid > 0 ? \Exetazo\Grapheus\Val::map(getPatientData($sessPid, 'f
 </head>
 <body class="g-rec">
 <main id="rec" data-api="<?php echo attr($base . '/api.php'); ?>" data-csrf="<?php echo attr(\Exetazo\Grapheus\Compat::csrfToken()); ?>"
-      data-mode="<?php echo attr($mode); ?>" data-ptype="<?php echo attr($ptype); ?>" data-prep="<?php echo attr((string) $prep); ?>">
+      data-mode="<?php echo attr($mode); ?>" data-ptype="<?php echo attr($ptype); ?>" data-prep="<?php echo attr((string) $prep); ?>" data-held="<?php echo attr($held); ?>">
     <div class="g-rec-head"><img class="g-brand-icon" src="<?php echo attr($base); ?>/assets/img/grapheus-icon-32.png" width="18" height="18" alt=""> <b>Grapheus</b> <span><?php echo text(trim(\Exetazo\Grapheus\Val::str($patient['fname'] ?? '') . ' ' . \Exetazo\Grapheus\Val::str($patient['lname'] ?? ''))); ?></span></div>
     <div class="g-rec-state"><span class="g-dot" id="dot"></span><span id="state"><?php echo xlt('Starting…'); ?></span></div>
     <div class="g-timer" id="timer">0:00</div>

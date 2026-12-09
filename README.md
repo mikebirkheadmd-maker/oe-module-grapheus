@@ -86,8 +86,10 @@ Grapheus runs on AWS, with AI drafting on Amazon Bedrock under an AWS Business A
 ## License
 GPL-3.0-or-later (see LICENSE), the same license as OpenEMR. The Grapheus service the module connects to is a separate, paid product of Exetazo Health.
 
-## During the visit, and learning from your edits (2.0.10)
+## During the visit, and learning from your edits (2.0.10, 2.0.11)
 
+- `recorder.php?held=1` opens the visit paused (waiting for the patient); the recorder pings `alive` with
+  `paused: true` while paused and `paused: false` on Resume.
 - `alive` passes `paused: true|false`: a paused recording (waiting for the patient) is kept for hours and costs nothing.
 - `context` adds typed exam findings / thoughts, and chart notes the clinician picks (any author, e.g. therapists'
   notes) as prior notes, to a recording before the note is written (Grapheus `/api/visits/notes`).

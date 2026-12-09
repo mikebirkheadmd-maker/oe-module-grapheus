@@ -90,8 +90,12 @@
         var ctx = new (window.AudioContext || window.webkitAudioContext)();
         var an = ctx.createAnalyser(); an.fftSize = 1024; ctx.createMediaStreamSource(stream).connect(an);
         R = { id: j.id, stream: stream, ctx: ctx, an: an, buf: new Float32Array(1024), seq: 0, uploads: Promise.resolve(), failures: 0, waiting: [], startedAt: Date.now(), pausedMs: 0, pausedAt: 0, silent: 0, lastTick: Date.now(), aliveAt: 0 };
-        segment();
-        $('pause').disabled = false; $('stop').disabled = false; $('state').textContent = 'Recording';
+        $('pause').disabled = false; $('stop').disabled = false;
+        if (root.dataset.held === '1') {
+          // waiting for the patient: held paused from the start, no reminders until the first Resume
+          R.pausedAt = Date.now(); R.held = true; $('pause').textContent = 'Resume'; $('state').textContent = 'Paused'; $('dot').classList.add('paused');
+          say('Waiting. Nothing is recorded (or charged) until you press Resume.');
+        } else { segment(); $('state').textContent = 'Recording'; }
         R.timer = setInterval(tick, 500);
         window.addEventListener('beforeunload', guard);
       });
@@ -113,11 +117,12 @@
       if (now - R.aliveAt > 60000) {
         R.aliveAt = now;
         // Grapheus says when this visit was finished from another screen: stop here too.
-        api('alive', { visit: R.id }).then(function (j) { if (j && j.ok && j.recording === false && R && !R.stopping) stop('auto: finished from another screen'); });
+        api('alive', { visit: R.id, paused: true }).then(function (j) { if (j && j.ok && j.recording === false && R && !R.stopping) stop('auto: finished from another screen'); });
       }
       // Paused captures nothing and never stops by itself: after 30 seconds say so, with a soft
       // chime then and once a minute, and in the window title (the window may be behind the chart).
       var pausedFor = Math.floor((now - R.pausedAt) / 1000);
+      if (R.held) { document.title = 'Waiting ' + clock(pausedFor); return; }
       if (pausedFor >= 30) {
         say('PAUSED for ' + clock(pausedFor) + '. Nothing is being recorded. Press Resume to keep recording.');
         $('msg').classList.add('g-paused-warn');
@@ -147,8 +152,8 @@
   $('pause').onclick = function () {
     if (!R || R.stopping) return;
     $('msg').classList.remove('g-paused-warn'); document.title = TITLE;
-    if (!R.pausedAt) { R.pausedAt = Date.now(); R.chimeAt = 0; say('Paused. Nothing is recorded until you press Resume.'); clearTimeout(R.rotate); if (R.cur && R.cur.state !== 'inactive') R.cur.stop(); $('pause').textContent = 'Resume'; $('state').textContent = 'Paused'; $('dot').classList.add('paused'); }
-    else { R.pausedMs += Date.now() - R.pausedAt; R.pausedAt = 0; R.silent = 0; segment(); $('pause').textContent = 'Pause'; $('state').textContent = 'Recording'; $('dot').classList.remove('paused'); }
+    if (!R.pausedAt) { R.pausedAt = Date.now(); R.aliveAt = 0; R.chimeAt = 0; say('Paused. Nothing is recorded until you press Resume.'); clearTimeout(R.rotate); if (R.cur && R.cur.state !== 'inactive') R.cur.stop(); $('pause').textContent = 'Resume'; $('state').textContent = 'Paused'; $('dot').classList.add('paused'); }
+    else { R.pausedMs += Date.now() - R.pausedAt; R.pausedAt = 0; R.held = false; R.silent = 0; segment(); api('alive', { visit: R.id, paused: false }); $('pause').textContent = 'Pause'; $('state').textContent = 'Recording'; $('dot').classList.remove('paused'); }
   };
   // Stop on a recording that is paused, or was paused for most of the visit: ask first, with the
   // numbers, because what was not recorded cannot be recovered afterwards.
