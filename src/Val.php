@@ -81,4 +81,22 @@ final class Val
         }
         return $out;
     }
+
+    /**
+     * @return list<int> positive whole numbers only (ids picked on a page)
+     */
+    public static function ints(mixed $v): array
+    {
+        if (!is_array($v)) {
+            return [];
+        }
+        $out = [];
+        foreach (array_slice($v, 0, 20) as $x) {
+            $n = is_numeric($x) ? (int) $x : 0;
+            if ($n > 0) {
+                $out[] = $n;
+            }
+        }
+        return array_values(array_unique($out));
+    }
 }

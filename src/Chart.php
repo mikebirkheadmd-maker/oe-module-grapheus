@@ -26,7 +26,7 @@ final class Chart
     }
 
     /** @return array<string, mixed> the /api/brief body for this chart (without questions) */
-    public static function briefBody(int $pid): array
+    public static function briefBody(int $pid, array $pick = []): array
     {
         $lists = [];
         foreach (['medical_problem' => 'problems', 'medication' => 'meds', 'allergy' => 'allergies'] as $type => $key) {
@@ -44,7 +44,7 @@ final class Chart
             }
         }
         return [
-            'since' => self::notes($pid),
+            'since' => self::notes($pid, $pick),
             'meds' => implode('; ', $lists['meds']),
             'problems' => implode('; ', $lists['problems']),
             'allergies' => implode('; ', $lists['allergies']) ?: '',
@@ -53,15 +53,20 @@ final class Chart
     }
 
     /** @return list<array{label: string, date: string, who: string, text: string}> newest first */
-    public static function notes(int $pid): array
+    public static function notes(int $pid, array $pick = []): array
     {
         $out = [];
+        // $pick: forms.id of the notes the clinician chose (any author, e.g. the therapists' notes); empty = the newest
+        $ids = array_values(array_unique(array_filter(array_map('intval', $pick), static fn(int $i): bool => $i > 0)));
+        $only = $ids ? ' AND f.`id` IN (' . implode(',', array_fill(0, count($ids), '?')) . ')' : '';
         $forms = Db::all(
             "SELECT f.`form_id`, f.`formdir`, f.`form_name`, f.`date`, f.`user`, fe.`date` AS `visit_date` FROM `forms` f " .
             "LEFT JOIN `form_encounter` fe ON fe.`encounter` = f.`encounter` AND fe.`pid` = f.`pid` " .
-            "WHERE f.`pid` = ? AND f.`deleted` = 0 AND (f.`formdir` = 'soap' OR f.`formdir` LIKE 'LBF%') " .
+            "WHERE f.`pid` = ? AND f.`deleted` = 0 AND (f.`formdir` = 'soap' OR f.`formdir` LIKE 'LBF%')$only " .
+            // a note marked as error (Archway keeps it, flagged with an _error row) is not history
+            "AND NOT EXISTS (SELECT 1 FROM `lbf_data` x WHERE x.`form_id` = f.`form_id` AND x.`field_id` = '_error' AND f.`formdir` LIKE 'LBF%') " .
             "ORDER BY COALESCE(fe.`date`, f.`date`) DESC, f.`id` DESC LIMIT 30",
-            [$pid]
+            array_merge([$pid], $ids)
         );
         foreach ($forms as $f) {
             $text = Val::str($f['formdir']) === 'soap' ? self::soap(Val::int($f['form_id'])) : self::lbf(Val::str($f['formdir']), Val::int($f['form_id']));
@@ -92,11 +97,37 @@ final class Chart
         return implode("\n\n", $parts);
     }
 
+    /**
+     * The clinician's own signed notes (newest first), for learning how they write. Notes marked as error are left out.
+     * @return list<string>
+     */
+    public static function signedBy(int $userId, int $max = 8): array
+    {
+        $out = [];
+        $rows = Db::all(
+            "SELECT f.`form_id`, f.`formdir` FROM `forms` f JOIN `esign_signatures` s ON s.`table` = 'forms' AND s.`tid` = f.`id` AND s.`is_lock` = 1 AND s.`uid` = ? " .
+            "WHERE f.`deleted` = 0 AND (f.`formdir` = 'soap' OR f.`formdir` LIKE 'LBF%') " .
+            "AND NOT EXISTS (SELECT 1 FROM `lbf_data` x WHERE x.`form_id` = f.`form_id` AND x.`field_id` = '_error' AND f.`formdir` LIKE 'LBF%') " .
+            "ORDER BY s.`datetime` DESC LIMIT 40",
+            [$userId]
+        );
+        foreach ($rows as $f) {
+            $text = Val::str($f['formdir']) === 'soap' ? self::soap(Val::int($f['form_id'])) : self::lbf(Val::str($f['formdir']), Val::int($f['form_id']));
+            if (mb_strlen($text) >= 200) {
+                $out[] = mb_substr($text, 0, 12000);
+            }
+            if (count($out) >= $max) {
+                break;
+            }
+        }
+        return $out;
+    }
+
     /** a layout-based form as "Field: value" lines, in the layout's order */
     private static function lbf(string $formdir, int $id): string
     {
         $rows = Db::all(
-            "SELECT d.`field_value`, COALESCE(NULLIF(lo.`title`, ''), d.`field_id`) AS `title` FROM `lbf_data` d " .
+            "SELECT d.`field_id`, d.`field_value`, COALESCE(NULLIF(lo.`title`, ''), d.`field_id`) AS `title` FROM `lbf_data` d " .
             "LEFT JOIN `layout_options` lo ON lo.`form_id` = ? AND lo.`field_id` = d.`field_id` " .
             "WHERE d.`form_id` = ? ORDER BY lo.`group_id`, lo.`seq`",
             [$formdir, $id]
@@ -104,6 +135,9 @@ final class Chart
         $lines = [];
         foreach ($rows as $r) {
             $v = trim(strip_tags(Val::str($r['field_value'])));
+            if (str_starts_with(Val::str($r['field_id']), '_')) {
+                continue;   // the EMR's own markers (appointment link, error flag, co-sign), not note text
+            }
             if ($v !== '' && !preg_match('/^(0|1|on|off|yes|no)$/i', $v)) {
                 $lines[] = trim(Val::str($r['title'])) . ': ' . $v;
             }
