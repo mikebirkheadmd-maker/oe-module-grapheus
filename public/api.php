@@ -153,7 +153,7 @@ switch ($action) {
         if (Val::int($body['pid'] ?? 0) > 0 && Val::int($body['pid'] ?? 0) !== $pid) {
             Http::json(409, ['ok' => false, 'error' => 'Another chart is open now. Reload this page.']);
         }
-        Http::relay($needClient()->call('POST', '/api/brief', Chart::briefBody($pid) + [
+        Http::relay($needClient()->call('POST', '/api/brief', Chart::briefBody($pid, Val::ints($body['notes'] ?? [])) + [
             'label' => $patientName($pid),
             'patientId' => Chart::patientKey($pid),
             'questions' => array_slice(Val::strings($body['questions'] ?? []), 0, 10),
@@ -189,7 +189,39 @@ switch ($action) {
     // The recorder window is still open (paused): keeps a long pause from ending the visit as
     // abandoned, and keeps this OpenEMR session alive.
     case 'alive':
-        Http::relay($needClient()->call('POST', '/api/visits/alive', ['id' => Val::str($body['visit'] ?? '')], null, 15));
+        // paused: true while the clinician holds the recording (waiting for the patient): Grapheus keeps the visit for hours
+        $alive = ['id' => Val::str($body['visit'] ?? '')];
+        if (array_key_exists('paused', $body)) {
+            $alive['paused'] = (bool) $body['paused'];
+        }
+        Http::relay($needClient()->call('POST', '/api/visits/alive', $alive, null, 15));
+
+    // What the clinician adds to a recording before the note is written: typed exam findings and thoughts, and the
+    // chart notes they pick (any author, e.g. the therapists' notes) as prior notes for history and diagnoses.
+    case 'context':
+        $visit = Val::str($body['visit'] ?? '');
+        $link = Store::linkOf($visit);
+        if ($link === null || Val::int($link['user_id'] ?? 0) !== $userId || Val::int($link['pid'] ?? 0) !== $pid) {
+            Http::json(404, ['ok' => false, 'error' => 'That recording is not for the patient open here.']);
+        }
+        $prior = array_map(static fn(array $n): string => $n['label'] . ' (' . $n['date'] . ($n['who'] !== '' ? ', ' . $n['who'] : '') . ")\n" . $n['text'],
+            Val::ints($body['notes'] ?? []) ? Chart::notes($pid, Val::ints($body['notes'] ?? [])) : []);
+        Http::relay($needClient()->call('POST', '/api/visits/notes', ['id' => $visit, 'context' => [
+            'prior' => $prior,
+            'thoughts' => array_slice(Val::strings($body['thoughts'] ?? []), 0, 8),
+        ]], null, 20));
+
+    // Learn how this clinician writes from their own latest signed notes (after they sign one Grapheus drafted):
+    // what they re-ordered or re-typed shapes the next drafts. Grapheus keeps form only, never patient facts.
+    case 'style-learn':
+        if ($encounter <= 0 || !Store::linksFor($pid, $encounter)) {
+            Http::json(200, ['ok' => true, 'skipped' => 'This visit had no Grapheus recording.']);
+        }
+        $notes = Chart::signedBy($userId, 8);
+        if (!$notes) {
+            Http::json(200, ['ok' => true, 'skipped' => 'No signed notes yet.']);
+        }
+        Http::relay($needClient()->call('POST', '/api/style/learn', ['notes' => $notes], null, 120));
 
     // Write the note again from the transcript the visit already has (a wrong note, a Problem,
     // or one stuck on Writing). Nothing in the chart changes.
