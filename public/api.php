@@ -8,7 +8,8 @@
  *   Scribe (clinicians):  state, connect, disconnect, start, segment, alive, finish, visits, status, redo, clear, apply
  *   Pre-visit brief:      brief, brief-prefs, brief-teach
  *   Assistant (by role):  assistant-state, assistant-connect, assistant-chat, assistant-find-patient,
- *                         assistant-apply, assistant-undo, assistant-doc-target, assistant-add-document
+ *                         assistant-apply, assistant-undo, assistant-doc-target, assistant-add-document,
+ *                         assistant-connection-save, assistant-connection-delete
  *
  * @package   Grapheus
  * @copyright Copyright (c) 2026 Exetazo Health
@@ -25,6 +26,7 @@ use Exetazo\Grapheus\Assistant;
 use Exetazo\Grapheus\Chart;
 use Exetazo\Grapheus\Client;
 use Exetazo\Grapheus\Compat;
+use Exetazo\Grapheus\Connections;
 use Exetazo\Grapheus\Documents;
 use Exetazo\Grapheus\Http;
 use Exetazo\Grapheus\Orders;
@@ -406,7 +408,9 @@ switch ($action) {
     case 'assistant-state':
         $practice = Store::practiceKey();
         Http::json(200, ['ok' => true, 'role' => $role, 'practiceConnected' => $practice !== null, 'practiceEmail' => $practice['email'] ?? '',
-            'server' => Store::server(), 'documents' => Documents::allowed()]);
+            'server' => Store::server(), 'documents' => Documents::allowed(), 'connections' => Connections::listPublic(),
+            'scribe' => ['chart_open' => $pid > 0, 'encounter' => $encounter, 'offer_record' => $role === 'admin' || $role === 'clinician'],
+            'self_update' => false]);
 
     case 'assistant-connect':
         $adminOnly();
@@ -420,16 +424,51 @@ switch ($action) {
         if ($pc === null) {
             Http::json(401, ['ok' => false, 'code' => 'connect', 'error' => "An administrator needs to connect the practice's Grapheus account first."]);
         }
-        $r = $pc->call('POST', '/api/setup/chat', [
-            'emr' => 'openemr', 'messages' => Val::maps($body['messages'] ?? null), 'snapshot' => Assistant::snapshot($role, $userName),
-        ], null, 180);
-        $changes = [];
-        foreach (Val::maps($r['body']['changes'] ?? null) as $c) {
-            $c['allowed'] = Assistant::allowed(Val::str($c['op'] ?? ''), $role);
-            $changes[] = $c;
+        $messages = Val::maps($body['messages'] ?? null);
+        $snapshot = Assistant::snapshot($role, $userName, $pid, $encounter);
+        $carry = [];
+        for ($step = 0; $step < 3; $step++) {
+            $r = $pc->call('POST', '/api/setup/chat', [
+                'emr' => 'openemr', 'messages' => $messages, 'snapshot' => $snapshot,
+            ], null, 180);
+            if (($r['body']['ok'] ?? false) !== true) {
+                if ($step === 0) {
+                    Http::relay($r);
+                }
+                break;
+            }
+            $carry = $r['body'];
+            $calls = [];
+            $rest = [];
+            foreach (Val::maps($r['body']['changes'] ?? null) as $c) {
+                if (Val::str($c['op'] ?? '') === 'call_connection') {
+                    $calls[] = $c;
+                    continue;
+                }
+                $c['allowed'] = Assistant::allowed(Val::str($c['op'] ?? ''), $role);
+                $rest[] = $c;
+            }
+            $carry['changes'] = $rest;
+            if ($calls === []) {
+                break;
+            }
+            $results = [];
+            foreach ($calls as $c) {
+                $results[] = Connections::use(Val::map($c['args'] ?? null));
+            }
+            $said = Val::str($r['body']['reply'] ?? '');
+            $messages[] = ['role' => 'assistant', 'content' => $said !== '' ? $said : 'Using a saved connection.'];
+            $messages[] = ['role' => 'user', 'content' => "CONNECTION RESULTS (no secrets in this text):\n" . (string) json_encode($results)
+                . "\n\nAnswer from these results. Do not ask for a password, API key, or token. If a portal has no API, say the saved login is ready and what to look up. Repeat any setup changes that still need approval."];
+            $snapshot = Assistant::snapshot($role, $userName, $pid, $encounter);
         }
-        $r['body']['changes'] = $changes;
-        Http::relay($r);
+        Http::json(200, $carry);
+
+    case 'assistant-connection-save':
+        Http::json(200, Connections::save($body, $userId));
+
+    case 'assistant-connection-delete':
+        Http::json(200, Connections::delete(Val::int($body['id'] ?? 0)));
 
     case 'assistant-find-patient':
         if (!Assistant::allowed('create_appointment', $role)) {
