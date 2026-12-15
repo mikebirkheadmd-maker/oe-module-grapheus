@@ -214,6 +214,16 @@ switch ($action) {
     // Learn how this clinician writes from their own latest signed notes (after they sign one Grapheus drafted):
     // what they re-ordered or re-typed shapes the next drafts. Grapheus keeps form only, never patient facts.
     case 'style-learn':
+        // the note that was signed names its own visit: the session's encounter is whichever note was opened last,
+        // which is another note when two are open in tabs (found in the 2026-12-14 live test)
+        $signedForm = Val::int($body['form'] ?? 0);
+        if ($signedForm > 0) {
+            $f = sqlQuery("SELECT pid, encounter FROM forms WHERE id = ? AND deleted = 0", [$signedForm]);
+            if ($f) {
+                $pid = (int) $f['pid'];
+                $encounter = (int) $f['encounter'];
+            }
+        }
         if ($encounter <= 0 || !Store::linksFor($pid, $encounter)) {
             Http::json(200, ['ok' => true, 'skipped' => 'This visit had no Grapheus recording.']);
         }

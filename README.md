@@ -86,7 +86,7 @@ Grapheus runs on AWS, with AI drafting on Amazon Bedrock under an AWS Business A
 ## License
 GPL-3.0-or-later (see LICENSE), the same license as OpenEMR. The Grapheus service the module connects to is a separate, paid product of Exetazo Health.
 
-## During the visit, and learning from your edits (2.0.10, 2.0.11)
+## During the visit, and learning from your edits (2.0.10 to 2.0.12)
 
 - `recorder.php?held=1` opens the visit paused (waiting for the patient); the recorder pings `alive` with
   `paused: true` while paused and `paused: false` on Resume.
@@ -95,7 +95,7 @@ GPL-3.0-or-later (see LICENSE), the same license as OpenEMR. The Grapheus servic
   notes) as prior notes, to a recording before the note is written (Grapheus `/api/visits/notes`).
 - `brief` takes `notes: [forms.id]` to brief from the notes the clinician picked instead of the newest ones.
 - `style-learn` (after signing a note from a Grapheus visit) re-learns the clinician's note style from their own
-  latest signed notes, so how they re-order or re-type drafts shapes the next ones. Form only, never patient facts.
+  latest signed notes, so how they re-order or re-type drafts shapes the next ones. Form only, never patient facts. It uses the note that was signed (2.0.12), not the last note opened.
 - Notes marked as error (an `_error` row in `lbf_data`) are left out of briefs and style learning.
 
 ## Pre-visit brief from the chart (2.0.9)
