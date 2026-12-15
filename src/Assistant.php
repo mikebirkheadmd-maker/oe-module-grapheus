@@ -70,7 +70,7 @@ final class Assistant
      *
      * @return array<string, mixed>
      */
-    public static function snapshot(string $role, string $username): array
+    public static function snapshot(string $role, string $username, int $pid = 0, int $encounter = 0): array
     {
         $categories = [];
         foreach (Db::all("SELECT pc_catid, pc_catname, pc_duration, pc_active, pc_cattype FROM openemr_postcalendar_categories ORDER BY pc_seq, pc_catid") as $c) {
@@ -84,6 +84,7 @@ final class Assistant
             'providers' => Db::all("SELECT username, fname, lname, specialty, facility_id FROM users WHERE authorized = 1 AND active = 1 AND username <> '' ORDER BY lname"),
             'appointment_categories' => $categories,
         ];
+        $s += self::context($role, $pid, $encounter);
         if ($role !== 'admin') {
             return $s;
         }
@@ -117,13 +118,36 @@ final class Assistant
     }
 
     /**
+     * The same assistant in every OpenEMR screen: who is signed in, saved
+     * connections (never secrets), whether a visit should bring up the scribe,
+     * and that software self-update is off.
+     *
+     * @return array<string, mixed>
+     */
+    private static function context(string $role, int $pid, int $encounter): array
+    {
+        $offer = $role === 'admin' || $role === 'clinician';
+        return [
+            'app' => 'openemr',
+            'connections' => Connections::listPublic(),
+            'connections_menu' => '⋯ menu → Connections. Add a portal (Availity, Optum), an API key, or an MCP. Never paste a password, key, or token in the chat. The same vault is used wherever Grapheus is opened in this EMR.',
+            'scribe' => [
+                'chart_open' => $pid > 0,
+                'encounter' => $encounter,
+                'offer_record' => $offer,
+            ],
+            'self_update' => false,
+        ];
+    }
+
+    /**
      * Patients matching a name the user typed. Stays inside OpenEMR.
      *
      * @return list<array<string, mixed>>
      */
     public static function findPatients(string $name, string $dob = ''): array
     {
-        $parts = preg_split('/\s+/', trim($name)) ?: [];
+        $parts = preg_split('/\\s+/', trim($name)) ?: [];
         $first = $parts[0] ?? '';
         if ($first === '') {
             return [];
@@ -135,7 +159,7 @@ final class Assistant
             $sql .= " AND lname LIKE ?";
             $binds[] = $last . '%';
         }
-        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $dob) === 1) {
+        if (preg_match('/^\\d{4}-\\d{2}-\\d{2}$/', $dob) === 1) {
             $sql .= " AND DOB = ?";
             $binds[] = $dob;
         }
@@ -380,7 +404,7 @@ final class Assistant
         }
         $date = Val::str($a['date'] ?? '');
         $time = Val::str($a['time'] ?? '');
-        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) !== 1 || preg_match('/^\d{2}:\d{2}$/', $time) !== 1) {
+        if (preg_match('/^\\d{4}-\\d{2}-\\d{2}$/', $date) !== 1 || preg_match('/^\\d{2}:\\d{2}$/', $time) !== 1) {
             return ['error' => 'The date or time is not clear.'];
         }
         $facName = Val::str($a['facility_name'] ?? '');
