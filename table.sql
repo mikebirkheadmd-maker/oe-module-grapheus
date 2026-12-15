@@ -74,3 +74,20 @@ CREATE TABLE IF NOT EXISTS `grapheus_quality_doc` (
   KEY `grapheus_quality_pid` (`pid`, `measure`)
 ) ENGINE = InnoDB COMMENT = 'Grapheus: quality measures documented as completed';
 #EndIf
+
+#IfNotTable grapheus_connection
+CREATE TABLE IF NOT EXISTS `grapheus_connection` (
+  `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  `name` VARCHAR(80) NOT NULL,
+  `kind` VARCHAR(12) NOT NULL,
+  `url` VARCHAR(500) NOT NULL DEFAULT '',
+  `username` VARCHAR(200) NOT NULL DEFAULT '',
+  `secret_enc` TEXT NOT NULL,
+  `header` VARCHAR(20) NOT NULL DEFAULT '',
+  `note` VARCHAR(500) NOT NULL DEFAULT '',
+  `created_by` BIGINT NOT NULL DEFAULT 0,
+  `created_at` DATETIME NOT NULL,
+  `updated_at` DATETIME NOT NULL,
+  UNIQUE KEY `grapheus_connection_name` (`name`)
+) ENGINE = InnoDB COMMENT = 'Grapheus: portals, API keys, and MCPs. The secret is encrypted and never returned.';
+#EndIf
