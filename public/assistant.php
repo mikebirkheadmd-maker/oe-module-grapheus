@@ -33,6 +33,8 @@ $base = \Exetazo\Grapheus\Compat::moduleUrl();
         <div class="ml-auto g-menu">
             <button type="button" class="btn btn-sm btn-link g-menu-btn" id="a-menu-btn" aria-haspopup="true" aria-expanded="false" title="<?php echo xla('More'); ?>">&#8943;</button>
             <div class="g-menu-list d-none" id="a-menu" role="menu">
+                <button type="button" role="menuitem" class="g-menu-item" id="a-menu-conn"><?php echo xlt('Connections'); ?></button>
+                <a role="menuitem" class="g-menu-item d-none" id="a-menu-record" target="_blank" rel="noopener"><?php echo xlt('Record this visit'); ?></a>
                 <button type="button" role="menuitem" class="g-menu-item d-none" id="a-menu-doc"><?php echo xlt('Add a document to this chart'); ?></button>
                 <a role="menuitem" class="g-menu-item d-none" id="a-menu-account" target="_blank" rel="noopener"><?php echo xlt('Your Grapheus account'); ?> &#8599;</a>
                 <div class="g-menu-note" id="a-role"></div>
@@ -55,8 +57,30 @@ $base = \Exetazo\Grapheus\Compat::moduleUrl();
             <button class="btn btn-primary" id="a-send"><?php echo xlt('Send'); ?></button>
         </form>
         <p class="small text-muted mt-1"><?php echo xlt('Nothing changes until you approve it. Each request is billed to the practice\'s Grapheus account.'); ?></p>
+        <p class="small text-muted"><?php echo xlt('Portals, API keys, and MCPs: ⋯ menu → Connections. Do not paste a password in this chat.'); ?></p>
     </div>
+    <div id="a-conn" class="card mb-3 d-none"><div class="card-body">
+        <h5 class="mb-2"><?php echo xlt('Connections'); ?></h5>
+        <p class="small text-muted"><?php echo xlt('The same vault for the whole EMR: front office, billing, and providers. A secret is encrypted here and is never shown again and never put in the chat. Grapheus is told the name and the address, and uses the secret only when you ask.'); ?></p>
+        <p class="small text-muted"><?php echo xlt('Grapheus cannot update this software. That stays off until the guardrails are written.'); ?></p>
+        <div id="a-conn-list"></div>
+        <form id="a-conn-form" class="mt-2">
+            <div class="form-row">
+                <div class="form-group col-md-4"><label><?php echo xlt('Name'); ?></label><input class="form-control" name="name" required maxlength="80" placeholder="<?php echo xla('Availity, Optum, …'); ?>"></div>
+                <div class="form-group col-md-4"><label><?php echo xlt('Kind'); ?></label><select class="form-control" name="kind"><option value="portal"><?php echo xlt('Portal login'); ?></option><option value="api"><?php echo xlt('API key'); ?></option><option value="mcp"><?php echo xlt('MCP connector'); ?></option></select></div>
+                <div class="form-group col-md-4"><label><?php echo xlt('API key header'); ?></label><select class="form-control" name="header"><option value="bearer">bearer</option><option value="x-api-key">x-api-key</option><option value="basic">basic</option></select></div>
+            </div>
+            <div class="form-group"><label><?php echo xlt('https address'); ?></label><input class="form-control" name="url" required placeholder="https://" autocomplete="off"></div>
+            <div class="form-row">
+                <div class="form-group col-md-6"><label><?php echo xlt('Username'); ?></label><input class="form-control" name="username" autocomplete="off"></div>
+                <div class="form-group col-md-6"><label><?php echo xlt('Password, key, or token'); ?></label><input class="form-control" name="secret" type="password" autocomplete="new-password"></div>
+            </div>
+            <div class="form-group"><label><?php echo xlt('Note (not a secret)'); ?></label><input class="form-control" name="note" maxlength="500"></div>
+            <button class="btn btn-primary" type="submit"><?php echo xlt('Save connection'); ?></button>
+            <button class="btn btn-link" type="button" id="a-conn-close"><?php echo xlt('Back to the chat'); ?></button>
+        </form>
+    </div></div>
 </div>
-<script src="<?php echo attr($base); ?>/assets/grapheus-assistant.js?v=3"></script>
+<script src="<?php echo attr($base); ?>/assets/grapheus-assistant.js?v=4"></script>
 </body>
 </html>

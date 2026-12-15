@@ -57,7 +57,7 @@
     api('assistant-state').then(function (j) {
       if (!j.ok) return msg(j.error, 'danger');
       state = j;
-      $('a-role').textContent = 'Your access: ' + ({ admin: 'administrator — set up, daily tasks, how-to', clinician: 'daily tasks and how-to', scheduler: 'scheduling and how-to', viewer: 'how-to answers' }[j.role] || j.role);
+      $('a-role').textContent = 'Your access: ' + ({ admin: 'administrator — whole EMR, including connections', clinician: 'provider — notes, scribe, connections', scheduler: 'front office — scheduling, connections', viewer: 'how-to, and connections the practice saved' }[j.role] || j.role);
       var connected = j.practiceConnected;
       $('a-connect').classList.toggle('d-none', connected);
       $('a-chat').classList.toggle('d-none', !connected);
@@ -67,6 +67,12 @@
       $('a-clip').classList.toggle('d-none', !docs);
       $('a-menu-doc').classList.toggle('d-none', !docs);
       if (j.server) { $('a-menu-account').href = j.server + '/app'; $('a-menu-account').classList.remove('d-none'); }
+      var scribe = j.scribe || {};
+      if (scribe.offer_record && scribe.chart_open) {
+        $('a-menu-record').href = API.replace(/api\.php.*$/, 'recorder.php');
+        $('a-menu-record').classList.remove('d-none');
+      }
+      renderConnections(j.connections || []);
     });
   }
 
@@ -78,6 +84,36 @@
   $('a-menu-btn').onclick = function (e) { e.stopPropagation(); menu($('a-menu').classList.contains('d-none')); };
   document.addEventListener('click', function (e) { if (!$('a-menu').contains(e.target)) menu(false); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') menu(false); });
+  $('a-menu-conn').onclick = function () { menu(false); $('a-conn').classList.remove('d-none'); };
+  $('a-conn-close').onclick = function () { $('a-conn').classList.add('d-none'); };
+  function renderConnections(rows) {
+    var html = rows.length ? rows.map(function (c) {
+      return '<div class="border rounded p-2 mb-2"><b>' + esc(c.name) + '</b> <span class="text-muted">' + esc(c.kind) + '</span>'
+        + '<div class="small">' + esc(c.url) + (c.username ? ' · ' + esc(c.username) : '') + '</div>'
+        + '<div class="small text-muted">' + (c.has_secret ? 'Secret on file' : 'No secret') + (c.note ? ' · ' + esc(c.note) : '') + '</div>'
+        + '<button type="button" class="btn btn-sm btn-link px-0" data-conn-del="' + esc(c.id) + '">Remove</button></div>';
+    }).join('') : '<p class="small text-muted">Nothing saved yet.</p>';
+    put($('a-conn-list'), html);
+  }
+  $('a-conn-list').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-conn-del]');
+    if (!b) return;
+    api('assistant-connection-delete', { id: +b.getAttribute('data-conn-del') }).then(function (j) {
+      if (!j.ok) return msg(j.error || 'Could not remove.', 'danger');
+      load();
+    });
+  });
+  $('a-conn-form').onsubmit = function (e) {
+    e.preventDefault();
+    var f = e.target;
+    api('assistant-connection-save', { name: f.name.value, kind: f.kind.value, url: f.url.value, username: f.username.value, header: f.header.value, secret: f.secret.value, note: f.note.value })
+      .then(function (j) {
+        if (!j.ok) return msg(j.error || 'Could not save.', 'danger');
+        f.reset();
+        msg('Saved. The secret is not shown again.', 'success');
+        load();
+      });
+  };
   $('a-menu-account').addEventListener('click', function () { menu(false); });
 
   $('a-connect-btn').onclick = function () {
