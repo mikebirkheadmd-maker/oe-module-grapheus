@@ -147,7 +147,7 @@ final class Assistant
      */
     public static function findPatients(string $name, string $dob = ''): array
     {
-        $parts = preg_split('/\\s+/', trim($name)) ?: [];
+        $parts = preg_split('/\s+/', trim($name)) ?: [];
         $first = $parts[0] ?? '';
         if ($first === '') {
             return [];
@@ -159,7 +159,7 @@ final class Assistant
             $sql .= " AND lname LIKE ?";
             $binds[] = $last . '%';
         }
-        if (preg_match('/^\\d{4}-\\d{2}-\\d{2}$/', $dob) === 1) {
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $dob) === 1) {
             $sql .= " AND DOB = ?";
             $binds[] = $dob;
         }
@@ -404,7 +404,7 @@ final class Assistant
         }
         $date = Val::str($a['date'] ?? '');
         $time = Val::str($a['time'] ?? '');
-        if (preg_match('/^\\d{4}-\\d{2}-\\d{2}$/', $date) !== 1 || preg_match('/^\\d{2}:\\d{2}$/', $time) !== 1) {
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) !== 1 || preg_match('/^\d{2}:\d{2}$/', $time) !== 1) {
             return ['error' => 'The date or time is not clear.'];
         }
         $facName = Val::str($a['facility_name'] ?? '');
