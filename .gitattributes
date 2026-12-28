@@ -1,0 +1,6 @@
+# Files that stay on GitHub but are left out of the Composer (Packagist) download.
+/.github export-ignore
+/distribution export-ignore
+/extras export-ignore
+/.dockerignore export-ignore
+/.gitattributes export-ignore
